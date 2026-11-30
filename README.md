@@ -44,7 +44,7 @@ function handleSend({ text }: AgentInputSendPayload) {
 
 提供 `#suggestion` 插槽后，输入 `@` 或 `/` 会在组件内展开候选。插槽提供触发符和查询词，候选数据与筛选逻辑由调用方提供。下面的示例用 `@` 选择智能体，用 `/` 在光标处插入正文标签。
 
-可通过 `:enable-at-trigger="false"` 或 `:enable-slash-trigger="false"` 单独关闭触发。关闭后对应符号按普通文本输入，调用 `openSuggestion` 也不会打开该候选面板。
+两个触发符默认开启。可通过 `:enable-at-trigger="false"` 或 `:enable-slash-trigger="false"` 单独关闭，关闭后对应字符原样保留在正文中。运行时关闭某个触发符会收起对应的候选面板，`openSuggestion` 也遵循这两个开关。
 
 ```vue
 <script setup lang="ts">
@@ -56,6 +56,8 @@ import 'vue-agent-input/style.css'
 const draft = ref<AgentInputContent>([])
 const composer = ref<AgentInputExpose | null>(null)
 const agent = ref<AgentInputItem | null>(null)
+const enableAtTrigger = ref(true)
+const enableSlashTrigger = ref(true)
 const agents: AgentInputItem[] = [{ label: '研究助手', value: 'research' }]
 const tags: AgentInputTag[] = [
   { type: 'tag', label: '季度报告', value: 'report.pdf' },
@@ -84,9 +86,18 @@ function handleTagClick(item: AgentInputTag) {
 </script>
 
 <template>
-  <button type="button" @click="composer?.openSuggestion('@')">选择智能体</button>
-  <button type="button" @click="composer?.openSuggestion('/')">插入标签</button>
-  <AgentInput ref="composer" v-model="draft" v-model:agent="agent" @tag-click="handleTagClick">
+  <label><input v-model="enableAtTrigger" type="checkbox"> 启用 @ 候选</label>
+  <label><input v-model="enableSlashTrigger" type="checkbox"> 启用 / 候选</label>
+  <button type="button" :disabled="!enableAtTrigger" @click="composer?.openSuggestion('@')">选择智能体</button>
+  <button type="button" :disabled="!enableSlashTrigger" @click="composer?.openSuggestion('/')">插入标签</button>
+  <AgentInput
+    ref="composer"
+    v-model="draft"
+    v-model:agent="agent"
+    :enable-at-trigger="enableAtTrigger"
+    :enable-slash-trigger="enableSlashTrigger"
+    @tag-click="handleTagClick"
+  >
     <template #suggestion="{ trigger, query, setAgent, insertTag }">
       <button
         v-for="item in filterCandidates(trigger === '@' ? agents : tags, query)"
@@ -102,6 +113,8 @@ function handleTagClick(item: AgentInputTag) {
 ```
 
 组件外部的按钮或快捷键可以通过 ref 调用 `openSuggestion('@')` 或 `openSuggestion('/')`。面板以空查询打开，光标回到最近的编辑位置。有选区时从选区末尾开始，首次编辑时从正文末尾开始。此时正文保持原样，可以直接输入查询词。
+
+Demo 的 `#footer` 将「智能体」和「连接器」分别绑定到 `openSuggestion('@')`，并在 `#suggestion` 中根据按钮筛选对应分组。
 
 `setAgent(item)` 和 `insertTag(item)` 都会清除当前查询词及正文中的触发符，并恢复正文焦点。`close()` 收起面板并保留已输入的文字。`close({ clearTrigger: true })` 适用于连接器等自定义候选，会清除查询词及正文中的触发符并恢复焦点。
 
@@ -192,7 +205,7 @@ const draft: AgentInputContent = [
 | 方法 | 用途 |
 | --- | --- |
 | `focus()` | 将焦点移回正文。 |
-| `openSuggestion(trigger)` | 为 `@` 或 `/` 打开 `#suggestion`，并聚焦正文。 |
+| `openSuggestion(trigger)` | 为已开启的 `@` 或 `/` 触发符打开 `#suggestion`，并聚焦正文。 |
 | `setAgent(item)` | 设置首行智能体，传 `null` 清除。 |
 | `insertTag(item)` | 用标签替换当前或最近的正文选区，未建立选区时追加到末尾。 |
 

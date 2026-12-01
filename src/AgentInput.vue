@@ -31,6 +31,7 @@ const emit = defineEmits<{
   'update:agent': [agent: AgentInputItem | null]
   'suggestion-keydown': [event: KeyboardEvent]
   'tag-click': [item: AgentInputTag]
+  'agent-click': [item: AgentInputItem]
   send: [payload: AgentInputSendPayload]
   stop: []
 }>()
@@ -287,6 +288,10 @@ function setAgent(item: AgentInputItem | null) {
 function removeAgent() {
   setAgent(null)
   focus()
+}
+
+function handleAgentClick() {
+  if (agent.value) emit('agent-click', { ...agent.value })
 }
 
 function insertTag(item: AgentInputTag) {
@@ -679,8 +684,10 @@ defineExpose<AgentInputExpose>({ focus, openSuggestion, setAgent, insertTag })
 
     <div ref="scrollArea" class="agent-input__body">
       <div v-if="agent" class="agent-input__agent">
-        <img v-if="agent.img" :src="agent.img" alt="" draggable="false">
-        <span class="agent-input__agent-label">@{{ agent.label }}</span>
+        <button type="button" class="agent-input__agent-trigger" @mousedown.left.prevent @click="handleAgentClick">
+          <img v-if="agent.img" :src="agent.img" alt="" draggable="false">
+          <span class="agent-input__agent-label">@{{ agent.label }}</span>
+        </button>
         <button type="button" class="agent-input__remove" :aria-label="`移除智能体 ${agent.label}`" @click="removeAgent">
           <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17" /></svg>
         </button>

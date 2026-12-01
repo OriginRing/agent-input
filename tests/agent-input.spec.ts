@@ -101,6 +101,31 @@ test('places the agent beside the first line and gives subsequent lines the full
   await expectPayload(page, { text: '测试文本\n第二行正文', agent: null })
 })
 
+test('emits the current agent on click or keyboard activation separately from removing it', async ({ page }) => {
+  const editor = textbox(page)
+  const clicked = page.getByTestId('agent-item')
+  const readAgent = async () => JSON.parse(await clicked.innerText())
+  const chooseResearch = async () => {
+    await button(page, '打开 @ 候选').click()
+    await panel(page).getByRole('button', { name: '研究助手 research' }).click()
+  }
+
+  await editor.pressSequentially('draft')
+  await button(page, '@通用助手').click()
+  await expect.poll(readAgent).toEqual({ label: '通用助手', value: 'general' })
+  await expect(editor).toBeFocused()
+  await expect(editor).toHaveText('draft')
+
+  await chooseResearch()
+  await button(page, '移除智能体 研究助手').click()
+  await expect(button(page, '@研究助手')).toHaveCount(0)
+  expect(await readAgent()).toEqual({ label: '通用助手', value: 'general' })
+
+  await chooseResearch()
+  await button(page, '@研究助手').press('Enter')
+  await expect.poll(readAgent).toEqual({ label: '研究助手', value: 'research' })
+})
+
 test('keeps the empty caret between the agent and placeholder before and after clearing', async ({ page }) => {
   const editor = textbox(page)
   const agent = page.locator('.agent-input__agent')

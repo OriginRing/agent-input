@@ -73,6 +73,7 @@ const enableAtTrigger = ref(true)
 const enableSlashTrigger = ref(true)
 const lastSend = shallowRef<AgentInputSendPayload | null>(null)
 const lastTagClick = shallowRef<AgentInputTag | null>(null)
+const lastAgentClick = shallowRef<AgentInputItem | null>(null)
 const sendCount = ref(0)
 const stopCount = ref(0)
 
@@ -189,6 +190,7 @@ function handleStop() {
           @send="handleSend"
           @stop="handleStop"
           @tag-click="lastTagClick = $event"
+          @agent-click="lastAgentClick = $event"
           @suggestion-keydown="menu?.handleKeydown($event)"
           @beforeinput.capture="handleDraftTrigger"
           @input.capture="handleDraftTrigger"
@@ -240,6 +242,11 @@ function handleStop() {
       <section v-if="lastTagClick" class="demo__result demo__tag-result" aria-labelledby="tag-result-heading">
         <h2 id="tag-result-heading">最近点击的标签</h2>
         <pre data-testid="tag-item">{{ JSON.stringify(lastTagClick, null, 2) }}</pre>
+      </section>
+
+      <section v-if="lastAgentClick" class="demo__result demo__tag-result" aria-labelledby="agent-result-heading">
+        <h2 id="agent-result-heading">最近点击的智能体</h2>
+        <pre data-testid="agent-item">{{ JSON.stringify(lastAgentClick, null, 2) }}</pre>
       </section>
     </main>
   </div>

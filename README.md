@@ -184,6 +184,7 @@ const draft: AgentInputContent = [
 | `send` | `AgentInputSendPayload` | 点击发送按钮，或在正文中按 Enter 发送。 |
 | `stop` | — | `loading` 为 `true` 时点击停止按钮。 |
 | `tag-click` | `AgentInputTag` | 点击正文标签，或在标签聚焦时按 Enter 或空格。 |
+| `agent-click` | `AgentInputItem` | 点击首行的智能体名称或头像，或在该按钮聚焦时按 Enter 或空格。 |
 | `suggestion-keydown` | `KeyboardEvent` | 候选面板打开时收到的正文按键。 |
 | `update:modelValue` | `AgentInputContent` | 草稿更新，对应 `v-model`。 |
 | `update:agent` | `AgentInputItem \| null` | 选择或移除智能体，对应 `v-model:agent`。 |

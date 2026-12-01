@@ -329,27 +329,32 @@ test('stacks mention groups in a scrollable panel and manages connector chips', 
   await expectPayload(page, { text: 'note', content: ['note'], agent: { value: 'general' } })
 })
 
-test('opens native file and directory pickers and logs selected File objects', async ({ page }) => {
-  async function chooseFiles(label: string, path: string) {
+test('opens native file and directory pickers and logs every selected file', async ({ page }) => {
+  async function chooseFiles(label: string, paths: string | string[], names: string[]) {
     await button(page, '打开 @ 候选').click()
     const [chooser] = await Promise.all([
       page.waitForEvent('filechooser'),
       panel(page).getByRole('button', { name: label, exact: true }).click(),
     ])
     await expect(panel(page)).toHaveCount(0)
+    expect(chooser.isMultiple()).toBe(true)
 
-    const logged = page.waitForEvent('console', {
+    const logged = names.map(name => page.waitForEvent('console', {
       predicate: async message => message.type() === 'log' &&
-        await message.args()[0]?.evaluate((value: unknown) => value instanceof File && value.name === 'App.vue'),
-    })
-    await chooser.setFiles(path)
-    return (await logged).args()[0].evaluate((file: File) => file.webkitRelativePath)
+        await message.args()[0]?.evaluate((value: unknown, expectedName) =>
+          value instanceof File && value.name === expectedName, name),
+    }))
+    await chooser.setFiles(paths)
+    return Promise.all(logged.map(async entry =>
+      (await entry).args()[0].evaluate((file: File) => file.webkitRelativePath),
+    ))
   }
 
-  expect(await chooseFiles('上传文件', 'demo/App.vue')).toBe('')
-  expect(await chooseFiles('上传文件', 'demo/App.vue')).toBe('')
-  expect(await chooseFiles('上传文件夹', 'demo')).toBe('demo/App.vue')
-  expect(await chooseFiles('上传文件', 'demo/App.vue')).toBe('')
+  const uploadFiles = () => chooseFiles('上传文件', ['demo/App.vue', 'demo/SuggestionMenu.vue'], ['App.vue', 'SuggestionMenu.vue'])
+  expect(await uploadFiles()).toEqual(['', ''])
+  expect(await uploadFiles()).toEqual(['', ''])
+  expect(await chooseFiles('上传文件夹', 'demo', ['App.vue'])).toEqual(['demo/App.vue'])
+  expect(await uploadFiles()).toEqual(['', ''])
 })
 
 test('dismisses the panel without discarding typed text or sending', async ({ page }) => {

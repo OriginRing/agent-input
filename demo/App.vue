@@ -91,9 +91,7 @@ function handleSuggestion(item: AgentInputTag, group: string, suggestion: AgentI
   if (group === 'add') {
     const picker = filePicker.value
     if (!picker) return
-    const isFolder = item.value === 'folder'
-    picker.webkitdirectory = isFolder
-    picker.multiple = isFolder
+    picker.webkitdirectory = item.value === 'folder'
     suggestion.close({ clearTrigger: true })
     picker.click()
   } else if (group === 'agent') {
@@ -176,7 +174,7 @@ function handleStop() {
       </header>
 
       <div class="demo__stage">
-        <input ref="filePicker" type="file" hidden @change="handleFileSelection">
+        <input ref="filePicker" type="file" multiple hidden @change="handleFileSelection">
         <AgentInput
           ref="composer"
           v-model="content"

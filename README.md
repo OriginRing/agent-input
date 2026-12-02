@@ -2,6 +2,8 @@
 
 面向智能体和聊天应用的 Vue 3 输入框。正文支持混排文本、固定标签、可编辑标签和下拉标签，并可通过 `v-model` 保存和回填。通过插槽自定义 `@` 和 `/` 候选，通过事件接入发送与停止操作。
 
+[在线体验 Vue Agent Input](https://originring.github.io/agent-input/)
+
 ![Vue Agent Input 输入框演示](https://raw.githubusercontent.com/OriginRing/agent-input/master/demo/assets/input.png)
 
 ![Vue Agent Input 正文标签演示](https://raw.githubusercontent.com/OriginRing/agent-input/master/demo/assets/input2.png)
@@ -13,6 +15,12 @@
 ```sh
 npm install vue-agent-input
 ```
+
+## 0.5.0 更新
+
+- 新增 `agent-click`，点击首行的 `@智能体` 可获取当前智能体。
+- 新增 `#send-icon` 和 `#stop-icon`，可分别替换发送和停止图标。两个按钮的默认直径为 36px。
+- Demo 的候选按钮支持再次点击关闭。文件入口支持多选，并可重复选择同一批文件。
 
 ## 快速开始
 
@@ -191,6 +199,8 @@ const draft: AgentInputContent = [
 
 接入流式请求时，调用方设置 `loading`，在 `stop` 回调中取消请求，并在请求结束后将 `loading` 恢复为 `false`。
 
+`agent-click` 回传当前智能体的 `label`、`value` 和可选的 `img`。点击智能体右侧的移除按钮会通过 `update:agent` 回传 `null`。
+
 ### 插槽
 
 | 插槽 | 位置和用途 |
@@ -204,19 +214,43 @@ const draft: AgentInputContent = [
 两个图标插槽可独立使用，按钮继续触发 `send` 和 `stop` 事件。自定义 SVG 可以用 `currentColor` 继承按钮颜色，也可以设置自己的颜色和尺寸。
 
 ```vue
-<AgentInput :loading="loading" @send="handleSend" @stop="handleStop">
-  <template #send-icon>
-    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-      <path d="M3 4l18 8-18 8 3-7 8-1-8-1z" />
-    </svg>
-  </template>
-  <template #stop-icon>
-    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-      <rect x="7" y="5" width="3" height="14" rx="1" />
-      <rect x="14" y="5" width="3" height="14" rx="1" />
-    </svg>
-  </template>
-</AgentInput>
+<script setup lang="ts">
+import { ref } from 'vue'
+import { AgentInput } from 'vue-agent-input'
+import type { AgentInputContent, AgentInputItem } from 'vue-agent-input'
+import 'vue-agent-input/style.css'
+
+const draft = ref<AgentInputContent>([])
+const agent = ref<AgentInputItem | null>({ label: '研究助手', value: 'research' })
+const loading = ref(false)
+
+function handleAgentClick(item: AgentInputItem) {
+  console.log(item)
+}
+</script>
+
+<template>
+  <AgentInput
+    v-model="draft"
+    v-model:agent="agent"
+    :loading="loading"
+    @send="loading = true"
+    @stop="loading = false"
+    @agent-click="handleAgentClick"
+  >
+    <template #send-icon>
+      <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+        <path d="M3 4l18 8-18 8 3-7 8-1-8-1z" />
+      </svg>
+    </template>
+    <template #stop-icon>
+      <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+        <rect x="7" y="5" width="3" height="14" rx="1" />
+        <rect x="14" y="5" width="3" height="14" rx="1" />
+      </svg>
+    </template>
+  </AgentInput>
+</template>
 ```
 
 ### 实例方法

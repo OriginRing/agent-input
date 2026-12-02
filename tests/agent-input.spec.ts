@@ -354,7 +354,12 @@ test('stacks mention groups in a scrollable panel and manages connector chips', 
   await expectPayload(page, { text: 'note', content: ['note'], agent: { value: 'general' } })
 })
 
-test('opens native file and directory pickers and logs every selected file', async ({ page }) => {
+test('uses separate native pickers and clears each selection before reopening', async ({ page }) => {
+  const pickers = page.locator('.demo__stage input[type="file"]')
+  await expect(pickers).toHaveCount(2)
+  await expect(pickers.first()).not.toHaveAttribute('webkitdirectory')
+  await expect(pickers.last()).toHaveAttribute('webkitdirectory', '')
+
   async function chooseFiles(label: string, paths: string | string[], names: string[]) {
     await button(page, '打开 @ 候选').click()
     const [chooser] = await Promise.all([
@@ -363,6 +368,10 @@ test('opens native file and directory pickers and logs every selected file', asy
     ])
     await expect(panel(page)).toHaveCount(0)
     expect(chooser.isMultiple()).toBe(true)
+    expect(await chooser.element().evaluate((input: HTMLInputElement) => ({
+      directory: input.webkitdirectory,
+      selectedCount: input.files?.length,
+    }))).toEqual({ directory: label === '上传文件夹', selectedCount: 0 })
 
     const logged = names.map(name => page.waitForEvent('console', {
       predicate: async message => message.type() === 'log' &&
@@ -380,6 +389,7 @@ test('opens native file and directory pickers and logs every selected file', asy
   expect(await uploadFiles()).toEqual(['', ''])
   expect(await chooseFiles('上传文件夹', 'demo', ['App.vue'])).toEqual(['demo/App.vue'])
   expect(await uploadFiles()).toEqual(['', ''])
+  expect(await chooseFiles('上传文件夹', 'demo', ['App.vue'])).toEqual(['demo/App.vue'])
 })
 
 test('dismisses the panel without discarding typed text or sending', async ({ page }) => {

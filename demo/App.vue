@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, shallowRef } from 'vue'
+import { computed, nextTick, onMounted, ref, shallowRef } from 'vue'
 import { AgentInput } from '../src'
 import type { AgentInputContent, AgentInputExpose, AgentInputItem, AgentInputSendPayload, AgentInputSuggestion, AgentInputTag, AgentInputTheme, AgentInputTrigger } from '../src'
 import SuggestionMenu from './SuggestionMenu.vue'
@@ -64,6 +64,7 @@ const visibleMentionGroups = computed(() => footerGroup.value
   ? mentionGroups.filter(group => group.id === footerGroup.value)
   : mentionGroups)
 const filePicker = ref<HTMLInputElement | null>(null)
+const folderPicker = ref<HTMLInputElement | null>(null)
 const theme = ref<AgentInputTheme>('light')
 const content = ref<AgentInputContent>([])
 const agent = ref<AgentInputItem | null>(agents[0])
@@ -76,6 +77,10 @@ const lastTagClick = shallowRef<AgentInputTag | null>(null)
 const lastAgentClick = shallowRef<AgentInputItem | null>(null)
 const sendCount = ref(0)
 const stopCount = ref(0)
+
+onMounted(() => {
+  if (folderPicker.value) folderPicker.value.webkitdirectory = true
+})
 
 function openSuggestion(trigger: AgentInputTrigger, group: FooterSuggestionGroup | null = null) {
   footerGroup.value = group
@@ -90,9 +95,10 @@ function handleDraftTrigger(event: InputEvent | CompositionEvent) {
 
 function handleSuggestion(item: AgentInputTag, group: string, suggestion: AgentInputSuggestion) {
   if (group === 'add') {
-    const picker = filePicker.value
+    const picker = item.value === 'folder' ? folderPicker.value : filePicker.value
     if (!picker) return
-    picker.webkitdirectory = item.value === 'folder'
+    // Start each dialog with an empty selection so the same files count as a change.
+    picker.value = ''
     suggestion.close({ clearTrigger: true })
     picker.click()
   } else if (group === 'agent') {
@@ -110,7 +116,6 @@ function handleSuggestion(item: AgentInputTag, group: string, suggestion: AgentI
 function handleFileSelection(event: Event) {
   const input = event.currentTarget as HTMLInputElement
   for (const file of input.files ?? []) console.log(file)
-  input.value = ''
 }
 
 function removeConnector(value: string) {
@@ -176,6 +181,7 @@ function handleStop() {
 
       <div class="demo__stage">
         <input ref="filePicker" type="file" multiple hidden @change="handleFileSelection">
+        <input ref="folderPicker" type="file" multiple hidden @change="handleFileSelection">
         <AgentInput
           ref="composer"
           v-model="content"

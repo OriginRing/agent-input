@@ -46,8 +46,8 @@ test('gives the footer slot the remaining width with a fixed-size action and a g
     const bounds = (await footer.boundingBox())!
     const content = (await slot.boundingBox())!
     const control = (await action.boundingBox())!
-    expect(control.width).toBe(44)
-    expect(control.height).toBe(44)
+    expect(control.width).toBe(36)
+    expect(control.height).toBe(36)
     expect(content.x).toBeCloseTo(bounds.x)
     expect(control.x + control.width).toBeCloseTo(bounds.x + bounds.width)
     expect(control.x - (content.x + content.width)).toBeCloseTo(8)

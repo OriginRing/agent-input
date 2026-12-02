@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, shallowRef } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import { AgentInput } from '../src'
 import type { AgentInputContent, AgentInputExpose, AgentInputItem, AgentInputSendPayload, AgentInputSuggestion, AgentInputTag, AgentInputTheme, AgentInputTrigger } from '../src'
 import SuggestionMenu from './SuggestionMenu.vue'
@@ -55,14 +55,19 @@ const slashGroups = [
   { id: 'tag', label: '标签', items: inlineTags },
 ]
 
-type FooterSuggestionGroup = 'agent' | 'connector'
+type SuggestionLauncher = AgentInputTrigger | 'agent' | 'connector'
 
 const composer = ref<AgentInputExpose | null>(null)
 const menu = ref<InstanceType<typeof SuggestionMenu> | null>(null)
-const footerGroup = ref<FooterSuggestionGroup | null>(null)
-const visibleMentionGroups = computed(() => footerGroup.value
-  ? mentionGroups.filter(group => group.id === footerGroup.value)
-  : mentionGroups)
+const activeLauncher = ref<SuggestionLauncher | null>(null)
+const expandedLauncher = computed(() => menu.value ? activeLauncher.value : null)
+const visibleMentionGroups = computed(() => {
+  const launcher = activeLauncher.value
+  return launcher === 'agent' || launcher === 'connector'
+    ? mentionGroups.filter(group => group.id === launcher)
+    : mentionGroups
+})
+let closeOnClick: SuggestionLauncher | null = null
 const filePicker = ref<HTMLInputElement | null>(null)
 const folderPicker = ref<HTMLInputElement | null>(null)
 const theme = ref<AgentInputTheme>('light')
@@ -80,17 +85,37 @@ const stopCount = ref(0)
 
 onMounted(() => {
   if (folderPicker.value) folderPicker.value.webkitdirectory = true
+  window.addEventListener('pointerdown', rememberLauncher, true)
 })
 
-function openSuggestion(trigger: AgentInputTrigger, group: FooterSuggestionGroup | null = null) {
-  footerGroup.value = group
-  composer.value?.openSuggestion(trigger)
+onBeforeUnmount(() => window.removeEventListener('pointerdown', rememberLauncher, true))
+
+function rememberLauncher(event: PointerEvent) {
+  // Read the open launcher before AgentInput handles outside pointer-down.
+  const target = event.target instanceof Element ? event.target.closest('button[data-suggestion-launcher]') : null
+  const launcher = expandedLauncher.value
+  closeOnClick = event.isPrimary && event.button === 0 && target?.getAttribute('data-suggestion-launcher') === launcher
+    ? launcher
+    : null
+}
+
+function toggleSuggestion(event: MouseEvent, launcher: SuggestionLauncher) {
+  const shouldClose = expandedLauncher.value === launcher || (event.detail > 0 && closeOnClick === launcher)
+  closeOnClick = null
+  if (shouldClose) {
+    menu.value?.close()
+    activeLauncher.value = null
+    composer.value?.focus()
+    return
+  }
+  activeLauncher.value = launcher
+  composer.value?.openSuggestion(launcher === '/' ? '/' : '@')
 }
 
 function handleDraftTrigger(event: InputEvent | CompositionEvent) {
-  if (!footerGroup.value || !(event.target instanceof HTMLElement) || !event.target.isContentEditable) return
+  if (!activeLauncher.value || !(event.target instanceof HTMLElement) || !event.target.isContentEditable) return
   if (event instanceof InputEvent && (event.isComposing || event.inputType !== 'insertText')) return
-  if (/[@/]/u.test(event.data ?? '')) footerGroup.value = null
+  if (/[@/]/u.test(event.data ?? '')) activeLauncher.value = null
 }
 
 function handleSuggestion(item: AgentInputTag, group: string, suggestion: AgentInputSuggestion) {
@@ -169,8 +194,16 @@ function handleStop() {
           <p>输入 <kbd>@</kbd> 查看智能体和连接器，输入 <kbd>/</kbd> 插入技能、可编辑标签或下拉标签。</p>
         </div>
         <div class="demo__tools">
-          <button class="demo__button" type="button" :disabled="!enableAtTrigger" @click="openSuggestion('@')">打开 @ 候选</button>
-          <button class="demo__button" type="button" :disabled="!enableSlashTrigger" @click="openSuggestion('/')">打开 / 候选</button>
+          <button
+            class="demo__button" type="button" data-suggestion-launcher="@"
+            :aria-expanded="expandedLauncher === '@'" :disabled="!enableAtTrigger"
+            @click="toggleSuggestion($event, '@')"
+          >打开 @ 候选</button>
+          <button
+            class="demo__button" type="button" data-suggestion-launcher="/"
+            :aria-expanded="expandedLauncher === '/'" :disabled="!enableSlashTrigger"
+            @click="toggleSuggestion($event, '/')"
+          >打开 / 候选</button>
           <button class="demo__button" type="button" @click="theme = theme === 'light' ? 'dark' : 'light'">
             {{ theme === 'light' ? '深色主题' : '浅色主题' }}
           </button>
@@ -222,13 +255,22 @@ function handleStop() {
               ref="menu"
               :groups="suggestion.trigger === '@' ? visibleMentionGroups : slashGroups"
               :query="suggestion.query"
+              :close="suggestion.close"
               @select="(item, group) => handleSuggestion(item, group, suggestion)"
             />
           </template>
           <template #footer>
             <div class="demo__tools">
-              <button type="button" class="demo__button" :disabled="!enableAtTrigger" @click="openSuggestion('@', 'agent')">智能体</button>
-              <button type="button" class="demo__button" :disabled="!enableAtTrigger" @click="openSuggestion('@', 'connector')">连接器</button>
+              <button
+                class="demo__button" type="button" data-suggestion-launcher="agent"
+                :aria-expanded="expandedLauncher === 'agent'" :disabled="!enableAtTrigger"
+                @click="toggleSuggestion($event, 'agent')"
+              >智能体</button>
+              <button
+                class="demo__button" type="button" data-suggestion-launcher="connector"
+                :aria-expanded="expandedLauncher === 'connector'" :disabled="!enableAtTrigger"
+                @click="toggleSuggestion($event, 'connector')"
+              >连接器</button>
               <button type="button" class="demo__button" @click="composer?.insertTag(skills[0])">插入报告技能</button>
               <span class="demo__shortcut"><kbd>Shift</kbd> + <kbd>Enter</kbd> 换行</span>
             </div>

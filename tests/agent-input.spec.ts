@@ -238,6 +238,48 @@ test('opens suggestions from external buttons without inserting trigger characte
   await expectPayload(page, { text: 'ab report.pdf cd', content: ['ab', report, 'cd'], agent: { value: 'research' } })
 })
 
+test('closes suggestions when the same demo launcher is activated again', async ({ page }) => {
+  const editor = textbox(page)
+  const at = button(page, '打开 @ 候选')
+  const slash = button(page, '打开 / 候选')
+  const footer = page.locator('.agent-input__footer')
+  const agent = footer.getByRole('button', { name: '智能体', exact: true })
+  const connector = footer.getByRole('button', { name: '连接器', exact: true })
+  const suggestions = panel(page)
+  await editor.pressSequentially('draft')
+
+  for (const launcher of [at, slash, agent, connector]) {
+    await launcher.click()
+    await expect(launcher).toHaveAttribute('aria-expanded', 'true')
+    await expect(suggestions).toBeVisible()
+    await launcher.click()
+    await expect(launcher).toHaveAttribute('aria-expanded', 'false')
+    await expect(suggestions).toHaveCount(0)
+    await expect(editor).toBeFocused()
+  }
+
+  await at.click()
+  await slash.click()
+  await expect(at).toHaveAttribute('aria-expanded', 'false')
+  await expect(suggestions.getByRole('group', { name: '技能' })).toBeVisible()
+  await editor.pressSequentially('report')
+  await slash.click()
+  await expect(suggestions).toHaveCount(0)
+
+  await agent.press('Enter')
+  await expect(agent).toHaveAttribute('aria-expanded', 'true')
+  await agent.press('Space')
+  await expect(suggestions).toHaveCount(0)
+  await agent.click()
+  await editor.press('Escape')
+  await expect(agent).toHaveAttribute('aria-expanded', 'false')
+  await agent.click()
+  await expect(suggestions.getByRole('group', { name: '智能体' })).toBeVisible()
+  await editor.press('Escape')
+  await editor.press('Enter')
+  await expectPayload(page, { text: 'draftreport', content: ['draftreport'] })
+})
+
 test('can disable each suggestion trigger and keep the characters as plain text', async ({ page }) => {
   const editor = textbox(page)
   const at = page.getByRole('checkbox', { name: '启用 @ 候选' })

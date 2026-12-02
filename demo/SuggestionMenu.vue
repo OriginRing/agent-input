@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import type { AgentInputTag } from '../src'
+import type { AgentInputSuggestion, AgentInputTag } from '../src'
 
 type SuggestionItem = AgentInputTag & {
   disabled?: boolean
@@ -12,7 +12,7 @@ interface SuggestionGroup {
   items: SuggestionItem[]
 }
 
-const props = defineProps<{ groups: SuggestionGroup[]; query: string }>()
+const props = defineProps<{ groups: SuggestionGroup[]; query: string; close: AgentInputSuggestion['close'] }>()
 const emit = defineEmits<{ select: [item: AgentInputTag, group: string] }>()
 const active = ref(0)
 const menu = ref<HTMLElement | null>(null)
@@ -47,7 +47,7 @@ function handleKeydown(event: KeyboardEvent) {
   }
 }
 
-defineExpose({ handleKeydown })
+defineExpose({ handleKeydown, close: () => props.close() })
 </script>
 
 <template>

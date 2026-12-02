@@ -40,6 +40,8 @@ const slots = defineSlots<{
   header?(): unknown
   footer?(): unknown
   suggestion?(context: AgentInputSuggestion): unknown
+  'send-icon'?(): unknown
+  'stop-icon'?(): unknown
 }>()
 
 interface ActiveSuggestion extends DraftSelection {
@@ -753,8 +755,16 @@ defineExpose<AgentInputExpose>({ focus, openSuggestion, setAgent, insertTag })
         :aria-label="loading ? '停止生成' : '发送消息'"
         @click="handleAction"
       >
-        <svg v-if="loading" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor" /></svg>
-        <svg v-else viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 19V5m-5 5 5-5 5 5" /></svg>
+        <slot v-if="loading" name="stop-icon">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor" />
+          </svg>
+        </slot>
+        <slot v-else name="send-icon">
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M12 19V5m-5 5 5-5 5 5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+        </slot>
       </button>
     </div>
   </div>

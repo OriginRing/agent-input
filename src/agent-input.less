@@ -275,18 +275,6 @@
     padding: 0;
     border: 0;
     cursor: pointer;
-
-    svg {
-      inline-size: 1.125rem;
-      block-size: 1.125rem;
-    }
-
-    path {
-      stroke: currentColor;
-      stroke-width: 1.8;
-      stroke-linecap: round;
-      stroke-linejoin: round;
-    }
   }
 
   &__remove {
@@ -299,6 +287,18 @@
     color: var(--agent-input-agent-remove-color);
     -webkit-tap-highlight-color: transparent;
 
+    svg {
+      inline-size: 1.125rem;
+      block-size: 1.125rem;
+    }
+
+    path {
+      stroke: currentColor;
+      stroke-width: 1.8;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
     &:focus-visible path { stroke-width: 2.6; }
   }
 
@@ -308,6 +308,9 @@
     border-radius: 50%;
     background: var(--agent-input-action-background);
     color: var(--agent-input-action-color);
+
+    > svg:not([width]) { inline-size: 1.125rem; }
+    > svg:not([height]) { block-size: 1.125rem; }
 
     &:hover { background: var(--agent-input-action-hover); }
 

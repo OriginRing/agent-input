@@ -198,6 +198,26 @@ const draft: AgentInputContent = [
 | `header` | 位于正文上方，可放工具栏或已选连接器。 |
 | `footer` | 填满发送按钮左侧的可用宽度，两者相隔 `0.5rem`。 |
 | `suggestion` | 位于组件内部的 `header` 上方。接收 `{ trigger, query, setAgent, insertTag, close }`，类型为 `AgentInputSuggestion`。最大高度为 `16rem` 和半个视口高度中的较小值，超出时在面板内滚动。 |
+| `send-icon` | `loading` 为 `false` 时显示的发送图标，默认使用向上箭头。 |
+| `stop-icon` | `loading` 为 `true` 时显示的停止图标，默认使用圆角方块。 |
+
+两个图标插槽可独立使用，按钮继续触发 `send` 和 `stop` 事件。自定义 SVG 可以用 `currentColor` 继承按钮颜色，也可以设置自己的颜色和尺寸。
+
+```vue
+<AgentInput :loading="loading" @send="handleSend" @stop="handleStop">
+  <template #send-icon>
+    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <path d="M3 4l18 8-18 8 3-7 8-1-8-1z" />
+    </svg>
+  </template>
+  <template #stop-icon>
+    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <rect x="7" y="5" width="3" height="14" rx="1" />
+      <rect x="14" y="5" width="3" height="14" rx="1" />
+    </svg>
+  </template>
+</AgentInput>
+```
 
 ### 实例方法
 

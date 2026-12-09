@@ -747,16 +747,161 @@ test('preserves plain-text pastes and scrolls within the row limit', async ({ pa
   await expectPayload(page, { text: 'a  b\nc' + '\na'.repeat(6) })
 })
 
-test('does not submit during composition and synchronizes the committed draft', async ({ page }) => {
+test('undoes grouped typing and restores the selected text and caret after pasting', async ({ page }) => {
   const editor = textbox(page)
-  await editor.focus()
+  await editor.pressSequentially('abXYcd')
+  await editor.press('Control+z')
+  await expect(page.getByText('输入消息…', { exact: true })).toBeVisible()
+  await editor.press('Meta+Shift+z')
+  await expect(editor).toHaveText('abXYcd')
+
+  await editor.press('ArrowLeft')
+  await editor.press('ArrowLeft')
+  await editor.press('Shift+ArrowLeft')
+  await editor.press('Shift+ArrowLeft')
+  await editor.evaluate(element => {
+    const clipboard = new DataTransfer()
+    clipboard.setData('text/plain', 'P')
+    element.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: clipboard }))
+  })
+  await expect(editor).toHaveText('abPcd')
+
+  await editor.press('Meta+z')
+  await expect(editor).toHaveText('abXYcd')
+  await expect.poll(() => page.evaluate(() => document.getSelection()?.toString())).toBe('XY')
+  await editor.press('Control+y')
+  await expect(editor).toHaveText('abPcd')
+  expect(await editor.evaluate(element => {
+    const selection = document.getSelection()!
+    const beforeCaret = document.createRange()
+    beforeCaret.selectNodeContents(element)
+    beforeCaret.setEnd(selection.focusNode!, selection.focusOffset)
+    return [selection.isCollapsed, beforeCaret.toString()]
+  })).toEqual([true, 'abP'])
+
+  await editor.press('Control+z')
+  await page.keyboard.insertText('Q')
+  await editor.press('Control+Shift+z')
+  await editor.press('Enter')
+  await expectPayload(page, { text: 'abQcd', content: ['abQcd'] })
+})
+
+test('restores tags as structured edits and keeps the independently selected agent', async ({ page }) => {
+  const editor = textbox(page)
+  const tag = () => tags(page).first()
+  await button(page, '插入报告技能').click()
+  await editor.press('Control+z')
+  await expect(tags(page)).toHaveCount(0)
+  await editor.press('Control+Shift+z')
+  await expect(tag()).toHaveText('季度报告')
+  await editor.press('Backspace')
+  await expect(tags(page)).toHaveCount(0)
+
+  await button(page, '打开 @ 候选').click()
+  await panel(page).getByRole('button', { name: '研究助手 research' }).click()
+  await editor.press('Control+z')
+  await expect(tag()).toHaveText('季度报告')
+  await expect(button(page, '移除智能体 研究助手')).toBeVisible()
+  await editor.press('Control+Shift+z')
+  await expect(tags(page)).toHaveCount(0)
+
+  await editor.press('Control+z')
+  await editor.press('Enter')
+  await expectPayload(page, { text: 'report.pdf', content: [report], agent: { label: '研究助手', value: 'research' } })
+})
+
+test('undoes saved inline tag edits and changed dropdown options independently', async ({ page }) => {
+  const editor = textbox(page)
+  await button(page, '填入示例').click()
+  await editor.getByRole('button', { name: '中文', exact: true }).click()
+  const field = editor.getByRole('textbox', { name: '编辑标签 输出语言' })
+  await page.keyboard.insertText('英语')
+  await field.press('ControlOrMeta+z')
+  await expect(field).toHaveValue('中文')
+  await field.selectText()
+  await page.keyboard.insertText('法语')
+  await field.press('Enter')
+  await expect(editor.getByRole('button', { name: '法语', exact: true })).toBeVisible()
+
+  await editor.getByRole('button', { name: '文章主题 Campus' }).click()
+  await page.getByRole('listbox', { name: '文章主题' }).getByRole('option', { name: 'Travel' }).click()
+  await expect(editor.getByRole('button', { name: '文章主题 Travel' })).toBeVisible()
+  await editor.press('Control+z')
+  await expect(editor.getByRole('button', { name: '文章主题 Campus' })).toBeVisible()
+  await editor.press('Control+z')
+  await expect(editor.getByRole('button', { name: '中文', exact: true })).toBeVisible()
+  await editor.press('Control+Shift+z')
+  await editor.press('Control+Shift+z')
+  await expect(editor.getByRole('button', { name: '法语', exact: true })).toBeVisible()
+  await expect(editor.getByRole('button', { name: '文章主题 Travel' })).toBeVisible()
+  await editor.press('Enter')
+  await expectPayload(page, {
+    content: expect.arrayContaining([
+      { type: 'input', label: '输出语言', value: '法语' }, '写一篇关于', {
+        type: 'select', label: '文章主题', value: 'travel',
+        options: [
+          { label: 'Campus', value: 'campus' },
+          { label: 'Travel', value: 'travel' },
+          { label: 'Technology', value: 'technology' },
+        ],
+      },
+    ]),
+  })
+})
+
+test('uses the draft history for browser undo and redo input events', async ({ page }) => {
+  const editor = textbox(page)
+  await editor.pressSequentially('/')
+  await expect(panel(page)).toBeVisible()
+  const canceled = await editor.evaluate(element => !element.dispatchEvent(new InputEvent('beforeinput', {
+    inputType: 'historyUndo', bubbles: true, cancelable: true,
+  })))
+  expect(canceled).toBe(true)
+  await expect(panel(page)).toHaveCount(0)
+  await expect(page.getByText('输入消息…', { exact: true })).toBeVisible()
+
+  await editor.evaluate(element => {
+    element.dispatchEvent(new InputEvent('beforeinput', { inputType: 'historyRedo', bubbles: true }))
+    element.textContent = 'native change'
+    element.dispatchEvent(new InputEvent('input', { inputType: 'historyRedo', bubbles: true }))
+  })
+  await expect(editor).toHaveText('/')
+  await expect(panel(page)).toHaveCount(0)
+})
+
+test('keeps 20 undoable edits and clears history when the parent replaces or clears the draft', async ({ page }) => {
+  const editor = textbox(page)
+  for (let index = 0; index < 21; index++) await editor.press('Shift+Enter')
+  for (let index = 0; index < 21; index++) await editor.press('Control+z')
+  const lineBreaks = () => editor.evaluate(element => element.textContent?.replaceAll('\uFEFF', ''))
+  await expect.poll(lineBreaks).toBe('\n')
+  for (let index = 0; index < 21; index++) await editor.press('Control+Shift+z')
+  await expect.poll(lineBreaks).toBe('\n'.repeat(21))
+
+  await button(page, '填入示例').click()
+  await editor.press('Control+z')
+  await expect(tags(page)).toHaveCount(6)
+  await button(page, '清空正文').click()
+  await editor.press('Control+z')
+  await editor.press('Control+Shift+z')
+  await editor.press('Enter')
+  await expectPayload(page, { text: '', content: [], agent: { label: '通用助手', value: 'general' } })
+})
+
+test('does not submit during composition and records the committed text as one undoable edit', async ({ page }) => {
+  const editor = textbox(page)
+  await editor.pressSequentially('a')
   await editor.dispatchEvent('compositionstart')
-  await page.keyboard.insertText('研究')
+  await page.keyboard.insertText('研')
+  await page.keyboard.insertText('究')
   await editor.dispatchEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true, cancelable: true })
   await expect(page.getByText('发送 0 次 · 停止 0 次')).toBeVisible()
   await editor.dispatchEvent('compositionend', { data: '研究' })
+  await editor.press('Control+z')
+  await expect(editor).toHaveText('a')
+  await editor.press('Control+Shift+z')
   await editor.press('Enter')
-  await expectPayload(page, { text: '研究', content: ['研究'] })
+  await expectPayload(page, { text: 'a研究', content: ['a研究'] })
 })
 
 test('accepts an actual Chromium composition commit', async ({ page, context, browserName }) => {
@@ -767,6 +912,9 @@ test('accepts an actual Chromium composition commit', async ({ page, context, br
   await devTools.send('Input.imeSetComposition', { text: 'yan', selectionStart: 3, selectionEnd: 3 })
   await expect(page.getByText('发送 0 次 · 停止 0 次')).toBeVisible()
   await devTools.send('Input.insertText', { text: '研究' })
+  await editor.press('Control+z')
+  await expect(page.getByText('输入消息…', { exact: true })).toBeVisible()
+  await editor.press('Control+Shift+z')
   await editor.press('Enter')
   await expectPayload(page, { text: '研究', content: ['研究'] })
 })

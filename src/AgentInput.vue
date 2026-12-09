@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useId, watch } from 'vue'
+import { createDraftHistory } from './draft-history.js'
 import { draftLength, normalizeDraft, sameDraft, serializeDraft, sliceDraft } from './draft.js'
 import type { DraftSelection } from './draft.js'
 import { createEditorTag, readEditor, readSelection, renderEditor, restoreSelection, tagFromTarget } from './editor-dom.js'
@@ -79,8 +80,10 @@ const localAgent = shallowRef<AgentInputItem | null>(null)
 const agent = computed(() => props.agent === undefined ? localAgent.value : props.agent)
 const suggestion = shallowRef<ActiveSuggestion | null>(null)
 const isComposing = ref(false)
+const history = createDraftHistory()
 let snapshot: EditorSnapshot | null = null
 let lastSelection: DraftSelection | null = null
+let beforeInputSelection: DraftSelection | null = null
 let tagEdit: TagEdit | null = null
 let pendingExternalDraft: AgentInputContent | null = null
 let doc: Document | undefined
@@ -101,6 +104,12 @@ function currentSelection() {
 function selectionOrEnd() {
   const end = snapshot?.length ?? draftLength(draft.value)
   return currentSelection() ?? lastSelection ?? { start: end, end }
+}
+
+function takeBeforeInputSelection() {
+  const selection = beforeInputSelection ?? lastSelection ?? selectionOrEnd()
+  beforeInputSelection = null
+  return selection
 }
 
 function focus() {
@@ -186,6 +195,7 @@ function handleSelectionChange() {
   if (isComposing.value) return
   const selection = currentSelection()
   if (!selection) return
+  if (lastSelection?.start !== selection.start || lastSelection?.end !== selection.end) history.endTyping()
   lastSelection = selection
   updateSuggestion(selection)
 }
@@ -207,10 +217,34 @@ function renderDraft(content: AgentInputContent, selection: DraftSelection | nul
   if (scrollArea.value && doc?.activeElement === element) restoreSelection(scrollArea.value, snapshot, position)
 }
 
-function commitDraft(content: AgentInputContent) {
+function commitDraft(
+  content: AgentInputContent,
+  before: DraftSelection,
+  after: DraftSelection,
+  typed = false,
+) {
   if (sameDraft(draft.value, content)) return false
+  history.record({ content: draft.value, selection: before }, { content, selection: after }, typed)
   draft.value = content
   return true
+}
+
+function restoreDraftHistory(direction: -1 | 1, nativeFallback?: DraftSelection) {
+  beforeInputSelection = null
+  const state = history.move(direction)
+  if (!state) {
+    if (nativeFallback) renderDraft(draft.value, nativeFallback)
+    return
+  }
+  closeSuggestion()
+  draft.value = state.content
+  renderDraft(state.content, state.selection, true)
+  emit('update:modelValue', normalizeDraft(state.content))
+}
+
+function inputHistoryDirection(inputType: string) {
+  if (inputType === 'historyUndo') return -1
+  if (inputType === 'historyRedo') return 1
 }
 
 function replaceSelection(
@@ -218,6 +252,8 @@ function replaceSelection(
   content: AgentInputContent,
   options: { focus?: boolean; typed?: string } = {},
 ) {
+  const before = selectionOrEnd()
+  beforeInputSelection = null
   const inserted = normalizeDraft(content)
   const next = normalizeDraft([
     ...sliceDraft(draft.value, 0, selection.start),
@@ -226,19 +262,20 @@ function replaceSelection(
   ])
   const caret = selection.start + draftLength(inserted)
   const position = { start: caret, end: caret }
-  const changed = commitDraft(next)
+  const changed = commitDraft(next, before, position)
   renderDraft(next, position, options.focus)
   updateSuggestion(position, options.typed ?? '')
   if (changed) emit('update:modelValue', normalizeDraft(next))
 }
 
-function syncNativeInput(insertedText = '') {
+function syncNativeInput(before: DraftSelection, insertedText = '', typed = false) {
   const element = editor.value
   if (!element) return
   snapshot = readEditor(element)
   const selection = currentSelection()
   if (selection) lastSelection = selection
-  const changed = commitDraft(snapshot.content)
+  const end = snapshot.length
+  const changed = commitDraft(snapshot.content, before, selection ?? { start: end, end }, typed)
   if (!snapshot.length && snapshot.pointAt(0).node === element) {
     renderDraft([], { start: 0, end: 0 })
   }
@@ -249,6 +286,8 @@ function syncNativeInput(insertedText = '') {
 function applyExternalDraft(content: AgentInputContent) {
   if (sameDraft(draft.value, content)) return
   const selection = currentSelection() ?? lastSelection
+  history.clear()
+  beforeInputSelection = null
   draft.value = content
   closeSuggestion()
   renderDraft(content, selection)
@@ -257,20 +296,31 @@ function applyExternalDraft(content: AgentInputContent) {
 watch(() => props.modelValue, (value) => {
   if (value === undefined) return
   const next = normalizeDraft(value)
-  if (isComposing.value) pendingExternalDraft = next
-  else applyExternalDraft(next)
+  if (isComposing.value) {
+    if (pendingExternalDraft !== null || !sameDraft(draft.value, next)) pendingExternalDraft = next
+  } else applyExternalDraft(next)
 }, { deep: true })
 
 function handleInput(event: InputEvent) {
   if (isComposing.value || event.isComposing) return
-  syncNativeInput(event.inputType === 'insertText' ? event.data ?? '' : '')
+  const before = takeBeforeInputSelection()
+  const direction = inputHistoryDirection(event.inputType)
+  if (direction !== undefined) {
+    restoreDraftHistory(direction, before)
+    return
+  }
+  const text = event.inputType === 'insertText' ? event.data ?? '' : ''
+  syncNativeInput(before, text, !!text && !text.includes('\n'))
 }
 
 function handleCompositionStart() {
+  beforeInputSelection = selectionOrEnd()
+  history.endTyping()
   isComposing.value = true
 }
 
 function handleCompositionEnd(event: CompositionEvent) {
+  const before = takeBeforeInputSelection()
   isComposing.value = false
   if (pendingExternalDraft !== null) {
     const content = pendingExternalDraft
@@ -279,7 +329,7 @@ function handleCompositionEnd(event: CompositionEvent) {
     else applyExternalDraft(content)
     return
   }
-  syncNativeInput(event.data)
+  syncNativeInput(before, event.data)
 }
 
 function setAgent(item: AgentInputItem | null) {
@@ -353,6 +403,7 @@ function deleteTag(event: Event, direction: -1 | 1, selection: DraftSelection) {
 }
 
 function handleEditorMouseDown(event: MouseEvent) {
+  history.endTyping()
   if (event.button === 0 && editor.value && tagFromTarget(editor.value, event.target)) event.preventDefault()
 }
 
@@ -363,11 +414,12 @@ function finishTagEdit(save: boolean) {
   tagEdit = null
 
   const { field, input, item, initialValue } = edit
+  const selection = selectionOrEnd()
   const changed = save && input.value !== initialValue
   const tag = changed ? createEditorTag(element.ownerDocument, { ...item, value: input.value }) : edit.element
   field.replaceWith(tag)
   snapshot = readEditor(element)
-  if (changed && commitDraft(snapshot.content)) emit('update:modelValue', normalizeDraft(draft.value))
+  if (changed && commitDraft(snapshot.content, selection, selection)) emit('update:modelValue', normalizeDraft(draft.value))
 }
 
 function editTag(element: HTMLButtonElement, item: AgentInputTag) {
@@ -554,6 +606,15 @@ function handleEditorKeydown(event: KeyboardEvent) {
     }
   }
 
+  if ((event.metaKey || event.ctrlKey) && !event.altKey) {
+    const key = event.key.toLowerCase()
+    if (key === 'z' || (event.ctrlKey && !event.metaKey && !event.shiftKey && key === 'y')) {
+      event.preventDefault()
+      restoreDraftHistory(key === 'y' || event.shiftKey ? 1 : -1)
+      return
+    }
+  }
+
   if (event.key === 'Enter') {
     event.preventDefault()
     if (event.shiftKey) replaceSelection(selectionOrEnd(), ['\n'])
@@ -565,9 +626,18 @@ function handleEditorKeydown(event: KeyboardEvent) {
 }
 
 function handleBeforeInput(event: InputEvent) {
-  if (isComposing.value || event.isComposing || !event.cancelable) return
+  if (isComposing.value || event.isComposing) return
+  beforeInputSelection = selectionOrEnd()
+  if (!event.cancelable) return
+  const direction = inputHistoryDirection(event.inputType)
+  if (direction !== undefined) {
+    event.preventDefault()
+    restoreDraftHistory(direction)
+    return
+  }
   if (event.inputType === 'insertParagraph' || event.inputType === 'insertLineBreak') {
     event.preventDefault()
+    beforeInputSelection = null
     if (event.inputType === 'insertLineBreak') replaceSelection(selectionOrEnd(), ['\n'])
     else if (suggestion.value) closeSuggestion()
     else send()
@@ -708,6 +778,7 @@ defineExpose<AgentInputExpose>({ focus, openSuggestion, setAgent, insertTag })
         :aria-label="ariaLabel"
         :aria-placeholder="placeholder"
         :aria-controls="suggestion ? panelId : undefined"
+        @blur="history.endTyping"
         @mousedown="handleEditorMouseDown"
         @click="handleEditorClick"
         @keydown="handleEditorKeydown"

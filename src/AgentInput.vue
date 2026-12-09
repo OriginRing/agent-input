@@ -23,8 +23,7 @@ const props = withDefaults(defineProps<AgentInputProps>(), {
   placeholder: '输入消息',
   ariaLabel: '消息正文',
   loading: false,
-  enableAtTrigger: true,
-  enableSlashTrigger: true,
+  triggers: () => ['@', '/'],
 })
 
 const emit = defineEmits<{
@@ -79,6 +78,7 @@ const draft = shallowRef(normalizeDraft(props.modelValue ?? []))
 const localAgent = shallowRef<AgentInputItem | null>(null)
 const agent = computed(() => props.agent === undefined ? localAgent.value : props.agent)
 const suggestion = shallowRef<ActiveSuggestion | null>(null)
+const enabledTriggers = computed(() => new Set(props.triggers.filter(trigger => /^[\p{P}\p{S}]$/u.test(trigger))))
 const isComposing = ref(false)
 const history = createDraftHistory()
 let snapshot: EditorSnapshot | null = null
@@ -125,19 +125,15 @@ function closeSuggestion() {
   suggestion.value = null
 }
 
-function isTriggerEnabled(trigger: AgentInputTrigger) {
-  return trigger === '@' ? props.enableAtTrigger : props.enableSlashTrigger
-}
-
-watch([() => props.enableAtTrigger, () => props.enableSlashTrigger], () => {
+watch(enabledTriggers, triggers => {
   const active = suggestion.value
-  if (active && !isTriggerEnabled(active.trigger)) closeSuggestion()
+  if (active && !triggers.has(active.trigger)) closeSuggestion()
 })
 
 function openSuggestion(trigger: AgentInputTrigger) {
   const element = editor.value
   const scroller = scrollArea.value
-  if (!isTriggerEnabled(trigger) || !slots.suggestion || !element || !scroller || !snapshot || isComposing.value) return
+  if (!enabledTriggers.value.has(trigger) || !slots.suggestion || !element || !scroller || !snapshot || isComposing.value) return
 
   finishTagEdit(true)
   closeTagSelect()
@@ -149,6 +145,20 @@ function openSuggestion(trigger: AgentInputTrigger) {
   suggestion.value = { ...position, trigger, query: '', hasTriggerText: false }
 }
 
+function isSuggestionTrigger(character: string) {
+  // Built-in characters also end the current query when disabled.
+  return character === '@' || character === '/' || enabledTriggers.value.has(character)
+}
+
+function findTypedTrigger(text: string, start: number) {
+  let match: { trigger: AgentInputTrigger; start: number } | undefined
+  for (const trigger of text) {
+    if (isSuggestionTrigger(trigger)) match = { trigger, start }
+    start += trigger.length
+  }
+  return match
+}
+
 function updateSuggestion(selection: DraftSelection | null, insertedText?: string) {
   if (!slots.suggestion || !selection || selection.start !== selection.end) {
     closeSuggestion()
@@ -158,15 +168,15 @@ function updateSuggestion(selection: DraftSelection | null, insertedText?: strin
   const end = selection.end
   const previous = suggestion.value
   const text = insertedText ?? ''
-  const triggerIndex = Math.max(text.lastIndexOf('@'), text.lastIndexOf('/'))
-  const start = triggerIndex === -1 ? previous?.start : end - text.length + triggerIndex
-  const trigger = triggerIndex === -1 ? previous?.trigger : text[triggerIndex] as AgentInputTrigger
+  const match = findTypedTrigger(text, end - text.length)
+  const start = match?.start ?? previous?.start
+  const trigger = match?.trigger ?? previous?.trigger
   if (start === undefined || trigger === undefined) return
-  if (!isTriggerEnabled(trigger)) {
+  if (!enabledTriggers.value.has(trigger)) {
     closeSuggestion()
     return
   }
-  const hasTriggerText = triggerIndex !== -1 || previous?.hasTriggerText === true
+  const hasTriggerText = match !== undefined || previous?.hasTriggerText === true
 
   if (!hasTriggerText && insertedText === undefined && end !== previous?.end) {
     closeSuggestion()
@@ -174,13 +184,13 @@ function updateSuggestion(selection: DraftSelection | null, insertedText?: strin
   }
 
   const [word = '', ...remaining] = sliceDraft(draft.value, start, end)
-  if (end < start || typeof word !== 'string' || remaining.length || (hasTriggerText && word[0] !== trigger)) {
+  if (end < start || typeof word !== 'string' || remaining.length || (hasTriggerText && !word.startsWith(trigger))) {
     closeSuggestion()
     return
   }
 
-  const query = hasTriggerText ? word.slice(1) : word
-  if (/[\s@/]/u.test(query)) {
+  const query = hasTriggerText ? word.slice(trigger.length) : word
+  if (/\s/u.test(query) || Array.from(query).some(isSuggestionTrigger)) {
     closeSuggestion()
     return
   }

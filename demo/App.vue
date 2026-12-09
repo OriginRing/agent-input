@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import { AgentInput } from '../src'
-import type { AgentInputContent, AgentInputExpose, AgentInputItem, AgentInputSendPayload, AgentInputSuggestion, AgentInputTag, AgentInputTheme, AgentInputTrigger } from '../src'
+import type { AgentInputContent, AgentInputExpose, AgentInputItem, AgentInputSendPayload, AgentInputSuggestion, AgentInputTag, AgentInputTheme } from '../src'
 import SuggestionMenu from './SuggestionMenu.vue'
 
 const agents: AgentInputItem[] = [
@@ -55,7 +55,7 @@ const slashGroups = [
   { id: 'tag', label: '标签', items: inlineTags },
 ]
 
-type SuggestionLauncher = AgentInputTrigger | 'agent' | 'connector'
+type SuggestionLauncher = '@' | '/' | 'agent' | 'connector'
 
 const composer = ref<AgentInputExpose | null>(null)
 const menu = ref<InstanceType<typeof SuggestionMenu> | null>(null)
@@ -75,8 +75,7 @@ const content = ref<AgentInputContent>([])
 const agent = ref<AgentInputItem | null>(agents[0])
 const selectedConnectors = ref<AgentInputItem[]>([])
 const loading = ref(false)
-const enableAtTrigger = ref(true)
-const enableSlashTrigger = ref(true)
+const triggers = ref<Array<'@' | '/'>>(['@', '/'])
 const lastSend = shallowRef<AgentInputSendPayload | null>(null)
 const lastTagClick = shallowRef<AgentInputTag | null>(null)
 const lastAgentClick = shallowRef<AgentInputItem | null>(null)
@@ -196,19 +195,19 @@ function handleStop() {
         <div class="demo__tools">
           <button
             class="demo__button" type="button" data-suggestion-launcher="@"
-            :aria-expanded="expandedLauncher === '@'" :disabled="!enableAtTrigger"
+            :aria-expanded="expandedLauncher === '@'" :disabled="!triggers.includes('@')"
             @click="toggleSuggestion($event, '@')"
           >打开 @ 候选</button>
           <button
             class="demo__button" type="button" data-suggestion-launcher="/"
-            :aria-expanded="expandedLauncher === '/'" :disabled="!enableSlashTrigger"
+            :aria-expanded="expandedLauncher === '/'" :disabled="!triggers.includes('/')"
             @click="toggleSuggestion($event, '/')"
           >打开 / 候选</button>
           <button class="demo__button" type="button" @click="theme = theme === 'light' ? 'dark' : 'light'">
             {{ theme === 'light' ? '深色主题' : '浅色主题' }}
           </button>
-          <label><input v-model="enableAtTrigger" type="checkbox"> 启用 @ 候选</label>
-          <label><input v-model="enableSlashTrigger" type="checkbox"> 启用 / 候选</label>
+          <label><input v-model="triggers" type="checkbox" value="@"> 启用 @ 候选</label>
+          <label><input v-model="triggers" type="checkbox" value="/"> 启用 / 候选</label>
         </div>
       </header>
 
@@ -221,8 +220,7 @@ function handleStop() {
           v-model:agent="agent"
           :theme="theme"
           :loading="loading"
-          :enable-at-trigger="enableAtTrigger"
-          :enable-slash-trigger="enableSlashTrigger"
+          :triggers="triggers"
           :min-rows="2"
           :max-rows="5"
           placeholder="输入消息…"
@@ -263,12 +261,12 @@ function handleStop() {
             <div class="demo__tools">
               <button
                 class="demo__button" type="button" data-suggestion-launcher="agent"
-                :aria-expanded="expandedLauncher === 'agent'" :disabled="!enableAtTrigger"
+                :aria-expanded="expandedLauncher === 'agent'" :disabled="!triggers.includes('@')"
                 @click="toggleSuggestion($event, 'agent')"
               >智能体</button>
               <button
                 class="demo__button" type="button" data-suggestion-launcher="connector"
-                :aria-expanded="expandedLauncher === 'connector'" :disabled="!enableAtTrigger"
+                :aria-expanded="expandedLauncher === 'connector'" :disabled="!triggers.includes('@')"
                 @click="toggleSuggestion($event, 'connector')"
               >连接器</button>
               <button type="button" class="demo__button" @click="composer?.insertTag(skills[0])">插入报告技能</button>

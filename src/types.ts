@@ -17,7 +17,7 @@ export type AgentInputTag = (AgentInputItem & { color?: string }) & (
 
 export type AgentInputContent = Array<string | AgentInputTag>
 export type AgentInputTheme = 'light' | 'dark'
-export type AgentInputTrigger = '@' | '/'
+export type AgentInputTrigger = string
 
 export interface AgentInputProps {
   modelValue?: AgentInputContent
@@ -28,8 +28,7 @@ export interface AgentInputProps {
   placeholder?: string
   ariaLabel?: string
   loading?: boolean
-  enableAtTrigger?: boolean
-  enableSlashTrigger?: boolean
+  triggers?: readonly AgentInputTrigger[]
 }
 
 export interface AgentInputSendPayload {

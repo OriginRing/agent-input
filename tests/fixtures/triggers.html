@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <title>候选触发符测试</title>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module">
+      import { createApp, h, ref } from 'vue'
+      import { AgentInput } from '/src/index.ts'
+
+      createApp({
+        setup() {
+          const composer = ref(null)
+          const triggers = ref()
+          const draft = ref([])
+          const report = { label: '文档', value: 'report.pdf' }
+
+          return () => [
+            h('button', { onClick: () => { triggers.value = ['#', '#', '💡', '!!'] } }, '使用自定义触发符'),
+            h('button', { onClick: () => { triggers.value = [] } }, '关闭所有候选'),
+            h('button', { onClick: () => composer.value?.openSuggestion('#') }, '打开 # 候选'),
+            h('button', { onClick: () => composer.value?.openSuggestion('!!') }, '打开 !! 候选'),
+            h(AgentInput, {
+              ref: composer,
+              triggers: triggers.value,
+              modelValue: draft.value,
+              'onUpdate:modelValue': content => { draft.value = content },
+            }, {
+              suggestion: ({ trigger, query, insertTag }) => [
+                h('output', { 'data-testid': 'query' }, trigger + ':' + query),
+                h('button', { onClick: () => insertTag(report) }, '插入文档'),
+              ],
+            }),
+            h('output', { 'data-testid': 'draft' }, JSON.stringify(draft.value)),
+          ]
+        },
+      }).mount('#app')
+    </script>
+  </body>
+</html>

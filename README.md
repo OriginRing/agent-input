@@ -50,11 +50,13 @@ function handleSend({ text }: AgentInputSendPayload) {
 
 正文支持 Ctrl/⌘+Z 撤销、Ctrl/⌘+Shift+Z 或 Ctrl+Y 重做。最近 20 步编辑可恢复正文、标签和选区。连续键入的文字可以合并为一步，粘贴、标签改值和一次输入法提交各算一步。调用方通过 `v-model` 替换或清空正文时会重置编辑历史，智能体选择独立保留。
 
-## 自定义 `@` 和 `/` 候选
+## 配置候选触发符
 
 提供 `#suggestion` 插槽后，输入 `@` 或 `/` 会在组件内展开候选。插槽提供触发符和查询词，候选数据与筛选逻辑由调用方提供。下面的示例用 `@` 选择智能体，用 `/` 在光标处插入正文标签。
 
-两个触发符默认开启。可通过 `:enable-at-trigger="false"` 或 `:enable-slash-trigger="false"` 单独关闭，关闭后对应字符原样保留在正文中。运行时关闭某个触发符会收起对应的候选面板，`openSuggestion` 也遵循这两个开关。
+使用 `triggers` 指定启用的触发符，默认是 `['@', '/']`。`:triggers="['@', '/', '#']"` 会增加 `#`，`:triggers="['#']"` 只启用 `#`，传空数组会关闭所有候选。自定义触发符可以是单个标点或符号，例如 `#`、`!` 或 `:`。已启用的符号可以在正文任意位置触发候选，例如输入 `查找#季度报告`。
+
+运行时从数组中移除触发符会收起对应的候选面板，已输入的文字会保留。外部按钮调用 `openSuggestion(trigger)` 时，触发符同样需要在数组中。
 
 ```vue
 <script setup lang="ts">
@@ -66,8 +68,7 @@ import 'vue-agent-input/style.css'
 const draft = ref<AgentInputContent>([])
 const composer = ref<AgentInputExpose | null>(null)
 const agent = ref<AgentInputItem | null>(null)
-const enableAtTrigger = ref(true)
-const enableSlashTrigger = ref(true)
+const triggers = ref(['@', '/'])
 const agents: AgentInputItem[] = [{ label: '研究助手', value: 'research' }]
 const tags: AgentInputTag[] = [
   { type: 'tag', label: '季度报告', value: 'report.pdf' },
@@ -96,16 +97,15 @@ function handleTagClick(item: AgentInputTag) {
 </script>
 
 <template>
-  <label><input v-model="enableAtTrigger" type="checkbox"> 启用 @ 候选</label>
-  <label><input v-model="enableSlashTrigger" type="checkbox"> 启用 / 候选</label>
-  <button type="button" :disabled="!enableAtTrigger" @click="composer?.openSuggestion('@')">选择智能体</button>
-  <button type="button" :disabled="!enableSlashTrigger" @click="composer?.openSuggestion('/')">插入标签</button>
+  <label><input v-model="triggers" type="checkbox" value="@"> 启用 @ 候选</label>
+  <label><input v-model="triggers" type="checkbox" value="/"> 启用 / 候选</label>
+  <button type="button" :disabled="!triggers.includes('@')" @click="composer?.openSuggestion('@')">选择智能体</button>
+  <button type="button" :disabled="!triggers.includes('/')" @click="composer?.openSuggestion('/')">插入标签</button>
   <AgentInput
     ref="composer"
     v-model="draft"
     v-model:agent="agent"
-    :enable-at-trigger="enableAtTrigger"
-    :enable-slash-trigger="enableSlashTrigger"
+    :triggers="triggers"
     @tag-click="handleTagClick"
   >
     <template #suggestion="{ trigger, query, setAgent, insertTag }">
@@ -122,7 +122,7 @@ function handleTagClick(item: AgentInputTag) {
 </template>
 ```
 
-组件外部的按钮或快捷键可以通过 ref 调用 `openSuggestion('@')` 或 `openSuggestion('/')`。面板以空查询打开，光标回到最近的编辑位置。有选区时从选区末尾开始，首次编辑时从正文末尾开始。此时正文保持原样，可以直接输入查询词。
+组件外部的按钮或快捷键可以通过 ref 调用 `openSuggestion(trigger)`。面板以空查询打开，光标回到最近的编辑位置。有选区时从选区末尾开始，首次编辑时从正文末尾开始。此时正文保持原样，可以直接输入查询词。
 
 Demo 的 `#footer` 将「智能体」和「连接器」分别绑定到 `openSuggestion('@')`，并在 `#suggestion` 中根据按钮筛选对应分组。
 
@@ -184,8 +184,7 @@ const draft: AgentInputContent = [
 | `placeholder` | `string` | `'输入消息'` | 正文为空时显示的提示。 |
 | `ariaLabel` | `string` | `'消息正文'` | 编辑区的无障碍名称。 |
 | `loading` | `boolean` | `false` | 将发送按钮切换为停止按钮。 |
-| `enableAtTrigger` | `boolean` | `true` | 控制 `@` 候选是否开启。 |
-| `enableSlashTrigger` | `boolean` | `true` | 控制 `/` 候选是否开启。 |
+| `triggers` | `readonly AgentInputTrigger[]` | `['@', '/']` | 指定启用的候选触发符，传空数组关闭所有候选。 |
 
 ### 事件
 
@@ -262,7 +261,7 @@ function handleAgentClick(item: AgentInputItem) {
 | 方法 | 用途 |
 | --- | --- |
 | `focus()` | 将焦点移回正文。 |
-| `openSuggestion(trigger)` | 为已开启的 `@` 或 `/` 触发符打开 `#suggestion`，并聚焦正文。 |
+| `openSuggestion(trigger)` | 为 `triggers` 中的触发符打开 `#suggestion`，并聚焦正文。 |
 | `setAgent(item)` | 设置首行智能体，传 `null` 清除。 |
 | `insertTag(item)` | 用标签替换当前或最近的正文选区，未建立选区时追加到末尾。 |
 

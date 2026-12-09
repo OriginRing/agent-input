@@ -1,6 +1,6 @@
 # Vue Agent Input
 
-面向智能体和聊天应用的 Vue 3 输入框。正文支持混排文本、固定标签、可编辑标签和下拉标签，并可通过 `v-model` 保存和回填。通过插槽自定义 `@` 和 `/` 候选，通过事件接入发送与停止操作。
+面向智能体和聊天应用的 Vue 3 输入框。正文支持混排文本、固定标签、可编辑标签和下拉标签。通过 `v-model` 保存和回填草稿，支持撤销与重做。通过 `triggers` 配置触发符，用 `#suggestion` 自定义候选内容，通过事件接入发送与停止操作。
 
 [在线体验 Vue Agent Input](https://originring.github.io/agent-input/)
 
@@ -15,12 +15,6 @@
 ```sh
 npm install vue-agent-input
 ```
-
-## 0.5.0 更新
-
-- 新增 `agent-click`，点击首行的 `@智能体` 可获取当前智能体。
-- 新增 `#send-icon` 和 `#stop-icon`，可分别替换发送和停止图标。两个按钮的默认直径为 36px。
-- Demo 的候选按钮支持再次点击关闭。文件入口支持多选，并可重复选择同一批文件。
 
 ## 快速开始
 
@@ -165,10 +159,6 @@ const draft: AgentInputContent = [
   '的文章',
 ]
 ```
-
-### 升级到 0.3.0
-
-将创建标签时的 `editable: true` 改为 `type: 'input'`。已保存的旧草稿回填时会自动转换。省略 `type` 的普通标签继续按 `tag` 处理。
 
 ## API
 
